@@ -1,0 +1,102 @@
+<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8">
+<title>MCP Gateway — port 8082</title><style>
+:root{--bg:#0f1117;--panel:#171a23;--line:#262b38;--txt:#e5e7eb;--dim:#8b90a0;
+--acc:#d29922;--ok:#3fb950;--ko:#f85149;--warn:#d29922}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--txt);font:14px/1.5 system-ui,sans-serif;padding:24px}
+h1{font-size:18px}.sub{color:var(--dim);font-size:12px;margin-bottom:20px}
+.grid{display:grid;grid-template-columns:300px 1fr;gap:20px;align-items:start}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px}
+h2{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim);margin-bottom:12px}
+input[type=text]{width:100%;background:#0d1017;border:1px solid var(--line);border-radius:6px;
+padding:9px 10px;color:var(--txt);font:inherit}
+input:focus{outline:none;border-color:var(--acc)}
+button{background:var(--acc);border:0;border-radius:6px;padding:9px 16px;color:#fff;font:600 13px system-ui;cursor:pointer}
+button:disabled{opacity:.5}
+.tool{display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px solid var(--line);font-size:12px}
+.badge{font-size:10px;padding:2px 6px;border-radius:4px;background:#262b38;color:var(--dim)}
+.badge.w{background:#d2992222;color:var(--warn)}
+.badge.r{background:#3fb95022;color:var(--ok)}
+label.row{display:flex;align-items:center;gap:7px;color:var(--dim);font-size:12px;margin:8px 0}
+.ex{display:inline-block;font-size:11px;color:var(--dim);background:#0d1017;border:1px solid var(--line);
+border-radius:12px;padding:3px 9px;margin:3px 3px 0 0;cursor:pointer}
+.ex:hover{border-color:var(--acc);color:var(--txt)}
+.answer{background:#0d1017;border:1px solid var(--line);border-radius:8px;padding:14px;margin:14px 0;white-space:pre-wrap}
+.step{background:#0d1017;border-left:3px solid var(--acc);border-radius:0 6px 6px 0;padding:9px 12px;margin-bottom:8px}
+.step.w{border-left-color:var(--warn)}
+.step b{font:600 12px ui-monospace,monospace;color:var(--acc)}
+.step.w b{color:var(--warn)}
+pre{font:11px ui-monospace,monospace;color:var(--dim);white-space:pre-wrap;margin-top:5px}
+.empty{color:var(--dim);text-align:center;padding:26px 0;font-size:13px}
+.hdr{display:flex;align-items:center;gap:12px;margin-bottom:20px}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--acc);box-shadow:0 0 12px var(--acc)}
+.port{font:600 11px ui-monospace,monospace;color:var(--acc);background:#d2992222;
+      padding:2px 7px;border-radius:4px;vertical-align:middle}
+code{font:11px ui-monospace,monospace;color:var(--acc)}
+.nav{position:fixed;top:16px;right:16px;display:flex;gap:6px}
+.nav a{font:600 11px system-ui;text-decoration:none;padding:5px 10px;border-radius:5px;
+       border:1px solid var(--line);color:var(--dim);background:var(--panel)}
+.nav a.on{color:#fff;border-color:var(--acc);background:#d2992222}
+.nav a:hover{color:var(--txt)}
+</style></head><body>
+<div class="nav">
+  <a href="http://localhost:8080">Hub IA</a>
+  <a href="http://localhost:8081">RAG</a>
+  <a href="http://localhost:8082" class="on">MCP</a>
+</div>
+<div class="hdr">
+  <div class="dot"></div>
+  <div>
+    <h1>MCP Gateway <span class="port">:8082</span></h1>
+    <div class="sub">Outils ERP — pas de documents, pas de recherche vectorielle.
+      Ollama <code>llama3.2</code> · ERP factice en mémoire</div>
+  </div>
+</div>
+<div class="grid">
+ <div class="panel">
+  <h2>Outils exposés</h2><div id="tools"></div>
+  <label class="row" style="margin-top:14px">
+    <input type="checkbox" id="auto"> Autoriser les écritures
+  </label>
+  <div style="color:var(--dim);font-size:11px">Décoché : les write_* sont refusés côté serveur.</div>
+ </div>
+ <div class="panel">
+  <h2>Question</h2>
+  <div style="display:flex;gap:8px">
+   <input type="text" id="q" placeholder="Quel est l'encours du client C001 ?" autofocus>
+   <button id="go">Envoyer</button>
+  </div>
+  <div id="ex"></div>
+  <div id="out"><div class="empty">Pose une question pour voir le LLM choisir un outil.</div></div>
+ </div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const EX=["Quel est l'encours du client C001 ?","Quelles factures sont impayées chez Globex (C002) ?",
+"Reste-t-il du WIDGET-B en stock ?","Quel est l'encours total de tous les clients ?",
+"Relance la facture F2026-002","Quelle est la capitale de l'Australie ?"];
+fetch("/v1/tools").then(r=>r.json()).then(t=>{
+  $("tools").innerHTML=t.map(x=>`<div class="tool"><span>${x.name}</span>
+    <span class="badge ${x.kind==='write'?'w':'r'}">${x.kind}</span></div>`).join("");
+});
+$("ex").innerHTML=EX.map(e=>`<span class="ex">${e}</span>`).join("");
+$("ex").onclick=e=>{if(e.target.classList.contains("ex")){$("q").value=e.target.textContent;go();}};
+async function go(){
+  const q=$("q").value.trim(); if(!q)return;
+  $("go").disabled=true; $("out").innerHTML='<div class="empty">Le modèle réfléchit…</div>';
+  try{
+    const r=await fetch("/v1/ask",{method:"POST",headers:{"content-type":"application/json"},
+      body:JSON.stringify({question:q,auto_confirm:$("auto").checked})}).then(r=>r.json());
+    let h=`<div class="answer">${(r.answer||"(vide)").replace(/</g,"&lt;")}</div>`;
+    if(r.trace.length){
+      h+=`<h2 style="margin-top:16px">Outils appelés (${r.trace.length}) · ${r.took_ms} ms</h2>`;
+      h+=r.trace.map(s=>`<div class="step ${s.tool.startsWith('write_')?'w':''}">
+        <b>${s.tool}</b>(${JSON.stringify(s.args)})
+        <pre>${JSON.stringify(s.result,null,1).replace(/</g,"&lt;")}</pre></div>`).join("");
+    } else h+=`<div class="empty">Aucun outil appelé — réponse directe du modèle.</div>`;
+    $("out").innerHTML=h;
+  }catch(e){$("out").innerHTML=`<div class="empty" style="color:var(--ko)">${e}</div>`}
+  $("go").disabled=false;
+}
+$("go").onclick=go; $("q").onkeydown=e=>{if(e.key==="Enter")go()};
+</script></body></html>
